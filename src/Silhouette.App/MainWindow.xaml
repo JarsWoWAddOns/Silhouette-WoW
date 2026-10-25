@@ -1,0 +1,115 @@
+<Window x:Class="Silhouette.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Silhouette - WoW Profile Manager" Height="720" Width="1120" MinHeight="560" MinWidth="900"
+        WindowStartupLocation="CenterScreen" Loaded="Window_Loaded"
+        Icon="Assets/silhouette.ico"
+        Background="{StaticResource Navy}" Foreground="{StaticResource Beige}"
+        FontFamily="Segoe UI" FontSize="12.5">
+
+    <DockPanel Margin="14">
+        <!-- paths + game version -->
+        <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="220"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition/>
+                <RowDefinition/>
+            </Grid.RowDefinitions>
+
+            <TextBlock Text="WoW folder" VerticalAlignment="Center" Margin="0,0,10,6"/>
+            <TextBox x:Name="WowRootBox" Grid.Column="1" Margin="0,0,6,6" VerticalContentAlignment="Center" LostFocus="WowRootBox_LostFocus"/>
+            <Button Grid.Column="2" Content="Browse..." Margin="0,0,18,6" Click="BrowseWow_Click"/>
+            <TextBlock Grid.Column="3" Text="Game version" VerticalAlignment="Center" Margin="0,0,10,6"/>
+            <ComboBox x:Name="FlavorBox" Grid.Column="4" Margin="0,0,0,6" SelectionChanged="FlavorBox_SelectionChanged"/>
+
+            <TextBlock Grid.Row="1" Text="Profiles folder" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <TextBox x:Name="ProfilesRootBox" Grid.Row="1" Grid.Column="1" Margin="0,0,6,0" VerticalContentAlignment="Center" LostFocus="ProfilesRootBox_LostFocus"/>
+            <Button Grid.Row="1" Grid.Column="2" Content="Browse..." Margin="0,0,18,0" Click="BrowseProfiles_Click"/>
+            <TextBlock x:Name="RunningText" Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="2" VerticalAlignment="Center"
+                       FontWeight="SemiBold" Foreground="{StaticResource Orange}" TextWrapping="Wrap"/>
+        </Grid>
+
+        <!-- log -->
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
+                <TextBlock Text="LOG" Style="{StaticResource Caption}" Margin="0,0,10,0"/>
+                <TextBlock x:Name="StatusText" Style="{StaticResource Hint}"/>
+            </DockPanel>
+            <TextBox x:Name="LogBox" Style="{StaticResource LogBox}" Height="130" IsReadOnly="True"
+                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap"/>
+        </DockPanel>
+
+        <Grid x:Name="MainArea">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- what's live right now -->
+            <GroupBox Header="CURRENT  ·  LIVE GAME FOLDER">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock x:Name="SummaryText" Margin="0,0,0,8" TextWrapping="Wrap" Foreground="{StaticResource Dim}"/>
+                        <CheckBox x:Name="AddonsCheck" Content="Addons" Checked="Category_Changed" Unchecked="Category_Changed"/>
+                        <CheckBox x:Name="VarsCheck" Content="Addon vars" Checked="Category_Changed" Unchecked="Category_Changed"/>
+                        <CheckBox x:Name="SettingsCheck" Content="Game settings" Checked="Category_Changed" Unchecked="Category_Changed"/>
+                        <TextBlock Text="Checked items are what Save as, Export and Swap use." Style="{StaticResource Hint}" Margin="0,4,0,10"/>
+                    </StackPanel>
+
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                        <DockPanel Margin="0,0,0,8">
+                            <TextBlock Text="Profile name" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <Button DockPanel.Dock="Right" Content="Save as" Margin="6,0,0,0" Click="SaveAs_Click" IsDefault="True"
+                                    Style="{StaticResource AccentButton}"/>
+                            <TextBox x:Name="NameBox" VerticalContentAlignment="Center"/>
+                        </DockPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Export zip..." Click="Export_Click"/>
+                            <Button Content="Import zip..." Click="Import_Click"/>
+                            <Button Content="Refresh" Click="Refresh_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <ListView x:Name="AddonList">
+                        <ListView.View>
+                            <GridView>
+                                <GridViewColumn Header="ADDON" Width="210" DisplayMemberBinding="{Binding Title}"/>
+                                <GridViewColumn Header="VERSION" Width="90" DisplayMemberBinding="{Binding Version}"/>
+                                <GridViewColumn Header="FOLDER" Width="170" DisplayMemberBinding="{Binding FolderLabel}"/>
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
+                </DockPanel>
+            </GroupBox>
+
+            <!-- saved profiles -->
+            <GroupBox Grid.Column="2" Header="SAVED PROFILES">
+                <DockPanel>
+                    <TextBlock x:Name="ActiveText" DockPanel.Dock="Top" Margin="0,0,0,8" FontWeight="SemiBold"/>
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Content="Swap to selected" Click="Swap_Click" Style="{StaticResource AccentButton}"/>
+                        <Button Content="Open folder" Click="OpenFolder_Click"/>
+                        <Button Content="Delete" Click="Delete_Click"/>
+                    </StackPanel>
+                    <ListView x:Name="ProfileList" MouseDoubleClick="ProfileList_MouseDoubleClick">
+                        <ListView.View>
+                            <GridView>
+                                <GridViewColumn Header="NAME" Width="125" DisplayMemberBinding="{Binding Name}"/>
+                                <GridViewColumn Header="CONTAINS" Width="210" DisplayMemberBinding="{Binding Contains}"/>
+                                <GridViewColumn Header="SAVED" Width="112" DisplayMemberBinding="{Binding Saved}"/>
+                                <GridViewColumn Header="SIZE" Width="62" DisplayMemberBinding="{Binding Size}"/>
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
+                </DockPanel>
+            </GroupBox>
+        </Grid>
+    </DockPanel>
+</Window>

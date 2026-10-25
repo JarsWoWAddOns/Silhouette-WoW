@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Silhouette.Core\Silhouette.Core.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Silhouette</AssemblyName>
+    <RootNamespace>Silhouette.App</RootNamespace>
+    <ApplicationIcon>Assets\silhouette.ico</ApplicationIcon>
+    <Product>Silhouette - WoW Profile Manager</Product>
+    <AssemblyTitle>Silhouette - WoW Profile Manager</AssemblyTitle>
+    <Company>Jar</Company>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\silhouette.ico" />
+  </ItemGroup>
+
+</Project>
