@@ -49,10 +49,22 @@ public static class FileClassifier
         };
     }
 
+    // same, plus the .old/.bak copies wow keeps beside the real files. those never get saved,
+    // but they have to go when the real ones do
+    public static Category? ClassifyForClear(string rel)
+    {
+        if (Classify(rel) is { } c) return c;
+        if (!rel.EndsWith(".old", StringComparison.OrdinalIgnoreCase) && !rel.EndsWith(".bak", StringComparison.OrdinalIgnoreCase)) return null;
+
+        // Config.wtf.old, but also config-cache.old
+        var real = rel[..^4];
+        return Classify(real) ?? Classify(real + ".txt");
+    }
+
     public static string Label(Category c) => c switch
     {
         Category.Addons => "Addons",
-        Category.AddonVars => "Addon vars",
+        Category.AddonVars => "Addon settings",
         _ => "Game settings"
     };
 

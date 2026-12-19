@@ -8,7 +8,13 @@ public sealed class CategoryStats
     public long Bytes { get; set; }
 }
 
-public sealed record AddonInfo(string Folder, string Title, string Version, bool IsLink);
+public sealed record AddonInfo(string Folder, string Title, string Version, bool IsLink)
+{
+    public int Files { get; init; }
+    public long Bytes { get; init; }
+    public long VarsBytes { get; init; }
+    public DateTime? Updated { get; init; }
+}
 
 public sealed class LiveState
 {
@@ -27,6 +33,8 @@ public static class LiveScanner
     public static LiveState Scan(string flavorPath, bool includeAddonInfo = true)
     {
         var state = new LiveState();
+        var perAddon = new Dictionary<string, (int Files, long Bytes, DateTime Updated)>(StringComparer.OrdinalIgnoreCase);
+        var vars = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         foreach (var top in new[] { Path.Combine(flavorPath, "Interface", "AddOns"), Path.Combine(flavorPath, "WTF") })
         {
             if (!Directory.Exists(top)) continue;
@@ -36,7 +44,24 @@ public static class LiveScanner
                 if (FileClassifier.Classify(rel) is not { } cat) continue;
                 state.Files[cat].Add(rel);
                 state.Stats[cat].Files++;
-                state.Stats[cat].Bytes += SafeLength(file);
+                // state.Stats[cat].Bytes += SafeLength(file);
+                var info = new FileInfo(file);
+                long size = info.Exists ? info.Length : 0;
+                state.Stats[cat].Bytes += size;
+                if (!includeAddonInfo) continue;
+
+                var parts = rel.Split('/');
+                if (cat == Category.Addons && parts.Length > 3)
+                {
+                    var a = perAddon.GetValueOrDefault(parts[2]);
+                    var written = info.LastWriteTime;
+                    perAddon[parts[2]] = (a.Files + 1, a.Bytes + size, written > a.Updated ? written : a.Updated);
+                }
+                else if (cat == Category.AddonVars)
+                {
+                    var addon = Path.GetFileNameWithoutExtension(file);
+                    vars[addon] = vars.GetValueOrDefault(addon) + size;
+                }
             }
         }
 
@@ -49,7 +74,14 @@ public static class LiveScanner
                 .Sum(realm => Directory.EnumerateDirectories(realm).Count());
         }
 
-        if (includeAddonInfo) state.Addons.AddRange(ReadAddons(flavorPath));
+        if (includeAddonInfo)
+        {
+            state.Addons.AddRange(ReadAddons(flavorPath).Select(a =>
+            {
+                var s = perAddon.GetValueOrDefault(a.Folder);
+                return a with { Files = s.Files, Bytes = s.Bytes, VarsBytes = vars.GetValueOrDefault(a.Folder), Updated = s.Files > 0 ? s.Updated : null };
+            }));
+        }
         return state;
     }
 
@@ -71,6 +103,8 @@ public static class LiveScanner
         foreach (var dir in Directory.EnumerateDirectories(addons).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
         {
             var folder = Path.GetFileName(dir);
+            // just a .git left over from a swap
+            if (Directory.EnumerateFileSystemEntries(dir).All(e => Path.GetFileName(e).Equals(".git", StringComparison.OrdinalIgnoreCase))) continue;
             string title = folder, version = "";
             var toc = FindToc(dir, folder);
             if (toc != null)
@@ -99,11 +133,6 @@ public static class LiveScanner
     }
 
     static bool IsSavedVars(string dir) => Path.GetFileName(dir).Equals("SavedVariables", StringComparison.OrdinalIgnoreCase);
-
-    static long SafeLength(string file)
-    {
-        try { return new FileInfo(file).Length; } catch (IOException) { return 0; }
-    }
 
     public static string FormatBytes(long bytes) => bytes switch
     {

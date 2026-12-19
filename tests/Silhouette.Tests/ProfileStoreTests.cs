@@ -93,33 +93,177 @@ public sealed class ProfileStoreTests : IDisposable
         Put("WTF/Account/ACCT/SavedVariables/AddonA.lua", "changed");
         Put("WTF/Account/ACCT/Realm/Other/config-cache.wtf", "other char");
 
-        var backup = store.Apply(flavor, "TV", FileClassifier.All);
+        var backup = store.Apply(flavor, "TV");
 
         Assert.False(Has("Interface/AddOns/AddonC/AddonC.toc"));          // addons mirrored
         Assert.True(Has("Interface/AddOns/AddonA/a.lua"));
         Assert.Equal("SET gxWindow \"1\"", Read("WTF/Config.wtf"));
         Assert.Equal("AddonADB = 1", Read("WTF/Account/ACCT/SavedVariables/AddonA.lua"));
-        Assert.Equal("other char", Read("WTF/Account/ACCT/Realm/Other/config-cache.wtf")); // wtf overlaid, not wiped
+        Assert.False(Directory.Exists(Path.Combine(flavor.Path, "WTF/Account/ACCT/Realm/Other")));  // wtf is cleared too
         Assert.Equal("TV", store.GetActive("retail"));
 
         // the backup has the desktop state and swaps back
         Assert.StartsWith(ProfileStore.BackupPrefix, backup);
-        store.Apply(flavor, backup, FileClassifier.All);
+        store.Apply(flavor, backup);
         Assert.True(Has("Interface/AddOns/AddonC/AddonC.toc"));
         Assert.Equal("desktop", Read("WTF/Config.wtf"));
+        Assert.Equal("other char", Read("WTF/Account/ACCT/Realm/Other/config-cache.wtf"));
     }
 
     [Fact]
-    public void Swap_only_touches_checked_categories()
+    public void Swap_only_touches_what_the_profile_contains()
     {
-        store.Save(flavor, "TV", FileClassifier.All);
+        // desktop <-> tv: settings move, addons stay put
+        store.Save(flavor, "TV", [Category.AddonVars, Category.GameSettings]);
         Put("Interface/AddOns/AddonC/AddonC.toc", "## Title: C");
+        Put("WTF/Account/ACCT/Realm/Char/AddOns.txt", "AddonC: enabled");
+        Put("WTF/Account/ACCT/SavedVariables/AddonC.lua", "new");
         Put("WTF/Config.wtf", "desktop");
-
-        store.Apply(flavor, "TV", [Category.GameSettings]);
+        store.Apply(flavor, "TV");
 
         Assert.True(Has("Interface/AddOns/AddonC/AddonC.toc"));
+        Assert.Equal("AddonC: enabled", Read("WTF/Account/ACCT/Realm/Char/AddOns.txt"));
+        Assert.False(Has("WTF/Account/ACCT/SavedVariables/AddonC.lua"));
         Assert.Equal("SET gxWindow \"1\"", Read("WTF/Config.wtf"));
+
+        // and the other way round
+        store.Save(flavor, "Addons", [Category.Addons]);
+        Put("Interface/AddOns/AddonD/AddonD.toc", "## Title: D");
+        Put("WTF/Config.wtf", "tweaked");
+        Put("WTF/Account/ACCT/SavedVariables/AddonA.lua", "tweaked");
+        store.Apply(flavor, "Addons");
+
+        Assert.False(Has("Interface/AddOns/AddonD/AddonD.toc"));
+        Assert.Equal("tweaked", Read("WTF/Config.wtf"));
+        Assert.Equal("tweaked", Read("WTF/Account/ACCT/SavedVariables/AddonA.lua"));
+    }
+
+    [Fact]
+    public void Swap_clears_leftovers_but_not_machine_files()
+    {
+        store.Save(flavor, "TV", [Category.GameSettings]);
+        Put("WTF/gamecontrollerdb.txt", "pads");
+        Put("WTF/Account/ACCT/config-cache.old", "old");
+        store.Apply(flavor, "TV");
+
+        Assert.False(Has("WTF/Config.wtf.old"));
+        Assert.False(Has("WTF/Account/ACCT/config-cache.old"));
+        Assert.True(Has("WTF/Account/ACCT/SavedVariables/AddonA.lua.bak"));  // addon settings, not in the profile
+        Assert.Equal("pads", Read("WTF/gamecontrollerdb.txt"));
+    }
+
+    [Fact]
+    public void Swap_refuses_when_the_profiles_files_are_gone()
+    {
+        var info = store.Save(flavor, "TV", FileClassifier.All);
+        Directory.Delete(Path.Combine(info.Path, "files"), true);
+
+        Assert.Throws<InvalidOperationException>(() => store.Apply(flavor, "TV"));
+        Assert.True(Has("Interface/AddOns/AddonA/a.lua"));
+        Assert.True(Has("WTF/Config.wtf"));
+    }
+
+    [Fact]
+    public void Fresh_profile_keeps_nothing_and_backup_brings_it_back()
+    {
+        var info = store.CreateFresh(flavor, "Fresh", [], sync: true);
+
+        var state = LiveScanner.Scan(flavor.Path);
+        Assert.All(state.Stats.Values, s => Assert.Equal(0, s.Files));
+        Assert.Empty(state.Addons);
+        Assert.Equal(0, state.Characters);
+        Assert.Equal("Fresh", store.GetActive("retail"));
+        Assert.Equal(FileClassifier.All, info.Manifest.Categories);
+
+        store.Apply(flavor, store.List("retail").Single(p => p.IsBackup).Name);
+        Assert.True(Has("Interface/AddOns/AddonA/a.lua"));
+        Assert.Equal("AddonADB = 1", Read("WTF/Account/ACCT/SavedVariables/AddonA.lua"));
+
+        // empty on purpose, so swapping to it clears again
+        store.Apply(flavor, "Fresh");
+        Assert.All(LiveScanner.Scan(flavor.Path).Stats.Values, s => Assert.Equal(0, s.Files));
+    }
+
+    [Fact]
+    public void Fresh_profile_keeps_whats_ticked()
+    {
+        store.CreateFresh(flavor, "Fresh", [Category.Addons], sync: false);
+
+        Assert.True(Has("Interface/AddOns/AddonA/a.lua"));
+        Assert.Equal("AddonA: enabled", Read("WTF/Account/ACCT/Realm/Char/AddOns.txt"));
+        Assert.False(Has("WTF/Account/ACCT/SavedVariables/AddonA.lua"));
+        Assert.False(BlizzardSync.IsOn(flavor.Path));
+        Assert.Throws<ArgumentException>(() => store.CreateFresh(flavor, "fresh", [], sync: true));
+        Assert.True(Has("Interface/AddOns/AddonA/a.lua"));
+    }
+
+    [Fact]
+    public void Sync_flag_edits_only_its_own_lines()
+    {
+        Put("WTF/Config.wtf", "SET gxWindow \"1\"\r\nSET name \"\u00e9\"\r\nset SynchronizeConfig \"1\"\r\n");
+        Assert.True(BlizzardSync.IsOn(flavor.Path));
+
+        BlizzardSync.Set(flavor.Path, false);
+        BlizzardSync.Set(flavor.Path, false);
+        Assert.False(BlizzardSync.IsOn(flavor.Path));
+        Assert.Equal(6, File.ReadAllLines(Path.Combine(flavor.Path, "WTF/Config.wtf")).Length);
+
+        BlizzardSync.Set(flavor.Path, true);
+        Assert.True(BlizzardSync.IsOn(flavor.Path));
+        Assert.Equal("SET gxWindow \"1\"\r\nSET name \"\u00e9\"\r\n", Read("WTF/Config.wtf"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Sync_flag_survives_a_swap(bool on)
+    {
+        BlizzardSync.Set(flavor.Path, !on);
+        store.Save(flavor, "TV", FileClassifier.All);
+        BlizzardSync.Set(flavor.Path, on);
+
+        store.Apply(flavor, "TV");
+        Assert.Equal(on, BlizzardSync.IsOn(flavor.Path));
+        Assert.Contains("gxWindow", Read("WTF/Config.wtf"));
+    }
+
+    [Fact]
+    public void Scan_has_stats_per_addon()
+    {
+        var a = LiveScanner.Scan(flavor.Path).Addons[0];
+        Assert.Equal(2, a.Files);
+        Assert.Equal(new FileInfo(Path.Combine(flavor.Path, "Interface/AddOns/AddonA/AddonA.toc")).Length + 1, a.Bytes);
+        Assert.Equal("AddonADB = 1".Length + "AddonACharDB = 1".Length, a.VarsBytes);
+        Assert.Equal(DateTime.Today, a.Updated?.Date);
+    }
+
+    [Fact]
+    public void Import_takes_only_whats_ticked()
+    {
+        var zip = Path.Combine(temp, "TV.zip");
+        store.Export(flavor, FileClassifier.All, zip);
+        Assert.Equal(FileClassifier.All, ProfileStore.ReadZip(zip).Categories);
+
+        var info = store.Import(zip, "Mine", [Category.GameSettings]);
+        Assert.Equal("Mine", info.Name);
+        Assert.Equal([Category.GameSettings], info.Manifest.Categories);
+        Assert.False(Directory.Exists(Path.Combine(info.Path, "files", "Interface")));
+        Assert.Throws<ArgumentException>(() => store.Import(zip, "Mine"));
+    }
+
+    [Fact]
+    public void Swapping_to_the_oldest_backup_doesnt_prune_it()
+    {
+        Put("WTF/Config.wtf", "oldest");
+        var first = store.Save(flavor, ProfileStore.BackupPrefix + "20200101-000000", FileClassifier.All, markActive: false).Name;
+        for (int i = 1; i < ProfileStore.BackupsToKeep; i++)
+            store.Save(flavor, $"{ProfileStore.BackupPrefix}20200102-00000{i}", [Category.GameSettings], markActive: false);
+        Put("WTF/Config.wtf", "now");
+
+        store.Apply(flavor, first);
+        Assert.Equal("oldest", Read("WTF/Config.wtf"));
+        Assert.True(Has("Interface/AddOns/AddonA/a.lua"));
+        Assert.True(store.Exists("retail", first));
     }
 
     [Fact]
@@ -190,10 +334,102 @@ public sealed class ProfileStoreTests : IDisposable
             p!.WaitForExit();
         Assert.True(new DirectoryInfo(link).Attributes.HasFlag(FileAttributes.ReparsePoint));
 
-        store.Apply(flavor, "TV", [Category.Addons]);
+        store.Apply(flavor, "TV");
 
         Assert.False(Directory.Exists(link));
         Assert.True(File.Exists(Path.Combine(devFolder, "MyAddon.toc")));
+    }
+
+    [Fact]
+    public void Swap_never_deletes_a_git_folder()
+    {
+        store.Save(flavor, "TV", [Category.Addons]);
+        Put("Interface/AddOns/Mine/Mine.toc", "## Title: Mine");
+        Put("Interface/AddOns/Mine/libs/a.lua", "a");
+        Put("Interface/AddOns/Mine/.git/HEAD", "ref");
+        Put("Interface/AddOns/AddonA/.git/HEAD", "ref");
+        store.Apply(flavor, "TV");
+
+        Assert.True(Has("Interface/AddOns/Mine/.git/HEAD"));
+        Assert.True(Has("Interface/AddOns/AddonA/.git/HEAD"));
+        Assert.True(Has("Interface/AddOns/AddonA/a.lua"));
+        Assert.False(Has("Interface/AddOns/Mine/Mine.toc"));
+        Assert.False(Directory.Exists(Path.Combine(flavor.Path, "Interface/AddOns/Mine/libs")));
+        Assert.Equal(2, LiveScanner.Scan(flavor.Path).Addons.Count);
+    }
+
+    // like a virus scanner on the nas, opens every new file and hangs on to it
+    sealed class Scanner : IDisposable
+    {
+        readonly FileSystemWatcher watcher;
+        readonly List<FileStream> held = [];
+        public int Held { get { lock (held) return held.Count; } }
+
+        public Scanner(string dir)
+        {
+            Directory.CreateDirectory(dir);
+            watcher = new FileSystemWatcher(dir) { IncludeSubdirectories = true, InternalBufferSize = 65536 };
+            watcher.Created += (_, e) =>
+            {
+                try
+                {
+                    var f = new FileStream(e.FullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    lock (held) held.Add(f);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            };
+            watcher.EnableRaisingEvents = true;
+        }
+
+        public void Dispose()
+        {
+            watcher.Dispose();
+            lock (held) held.ForEach(f => f.Dispose());
+        }
+    }
+
+    void PutLots() { for (int i = 0; i < 300; i++) Put($"Interface/AddOns/Big/{i}.lua", "x"); }
+
+    [Fact]
+    public void Saves_while_something_holds_the_files_open()
+    {
+        PutLots();
+        using var scan = new Scanner(store.Root);
+        store.Save(flavor, "TV", FileClassifier.All);
+        Assert.True(scan.Held > 0);
+        Assert.Equal("TV", Assert.Single(store.List("retail")).Name);
+        Assert.Equal("TV", store.GetActive("retail"));
+    }
+
+    [Fact]
+    public void Overwrites_while_something_holds_the_files_open()
+    {
+        store.Save(flavor, "TV", FileClassifier.All);
+        PutLots();
+        using (var scan = new Scanner(store.Root))
+        {
+            store.Save(flavor, "TV", [Category.Addons]);
+            Assert.True(scan.Held > 0);
+        }
+        var p = Assert.Single(store.List("retail"));
+        Assert.Equal([Category.Addons], p.Manifest.Categories);
+        Assert.Equal(p.Manifest.Stats[Category.Addons].Files, Directory.GetFiles(Path.Combine(p.Path, "files"), "*", SearchOption.AllDirectories).Length);
+        Assert.False(File.Exists(Path.Combine(p.Path, "files/WTF/Config.wtf")));
+    }
+
+    [Fact]
+    public void Failed_overwrite_keeps_the_new_copy()
+    {
+        var old = store.Save(flavor, "TV", FileClassifier.All);
+        Put("WTF/Config.wtf", "new");
+        IOException ex;
+        using (File.Open(Path.Combine(old.Path, "files/WTF/Config.wtf"), FileMode.Open, FileAccess.Read, FileShare.None))
+            ex = Assert.ThrowsAny<IOException>(() => store.Save(flavor, "TV", FileClassifier.All));
+
+        var kept = Assert.Single(Directory.GetDirectories(store.FlavorDir("retail"), ".tmp-*"));
+        Assert.Contains(kept, ex.Message);
+        Assert.True(File.Exists(Path.Combine(kept, "manifest.json")));
+        Assert.Equal("new", File.ReadAllText(Path.Combine(kept, "files/WTF/Config.wtf")));
     }
 
     [Fact]
@@ -207,7 +443,7 @@ public sealed class ProfileStoreTests : IDisposable
             Directory.CreateDirectory(b);
             File.Copy(Path.Combine(flavorDir, "TV", "manifest.json"), Path.Combine(b, "manifest.json"));
         }
-        store.Apply(flavor, "TV", [Category.GameSettings]);
+        store.Apply(flavor, "TV");
         Assert.Equal(ProfileStore.BackupsToKeep, store.List("retail").Count(p => p.IsBackup));
     }
 }

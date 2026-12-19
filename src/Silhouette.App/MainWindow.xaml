@@ -1,115 +1,327 @@
 <Window x:Class="Silhouette.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Silhouette - WoW Profile Manager" Height="720" Width="1120" MinHeight="560" MinWidth="900"
-        WindowStartupLocation="CenterScreen" Loaded="Window_Loaded"
-        Icon="Assets/silhouette.ico"
-        Background="{StaticResource Navy}" Foreground="{StaticResource Beige}"
-        FontFamily="Segoe UI" FontSize="12.5">
+        xmlns:local="clr-namespace:Silhouette.App"
+        Title="Silhouette" Height="820" Width="1200" MinHeight="620" MinWidth="980"
+        WindowStartupLocation="CenterScreen" Loaded="Window_Loaded" Activated="Window_Activated" Closing="Window_Closing"
+        Icon="Assets/silhouette.ico" UseLayoutRounding="True"
+        Background="{StaticResource Bg}" Foreground="{StaticResource Text}"
+        FontFamily="Segoe UI" FontSize="13">
 
-    <DockPanel Margin="14">
-        <!-- paths + game version -->
-        <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="220"/>
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition/>
-                <RowDefinition/>
-            </Grid.RowDefinitions>
+    <Grid>
+        <DockPanel x:Name="Body">
 
-            <TextBlock Text="WoW folder" VerticalAlignment="Center" Margin="0,0,10,6"/>
-            <TextBox x:Name="WowRootBox" Grid.Column="1" Margin="0,0,6,6" VerticalContentAlignment="Center" LostFocus="WowRootBox_LostFocus"/>
-            <Button Grid.Column="2" Content="Browse..." Margin="0,0,18,6" Click="BrowseWow_Click"/>
-            <TextBlock Grid.Column="3" Text="Game version" VerticalAlignment="Center" Margin="0,0,10,6"/>
-            <ComboBox x:Name="FlavorBox" Grid.Column="4" Margin="0,0,0,6" SelectionChanged="FlavorBox_SelectionChanged"/>
+            <!-- header: game version, profile -->
+            <Border DockPanel.Dock="Top" Height="70" Padding="26,0,30,0" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <ToggleButton x:Name="VersionDrop" Style="{StaticResource Drop}" Tag="GAME VERSION" Width="190"/>
+                        <ToggleButton x:Name="ProfileDrop" Style="{StaticResource Drop}" Tag="PROFILE" Width="270" Margin="10,0,0,0"/>
+                        <Popup x:Name="VersionMenu" PlacementTarget="{Binding ElementName=VersionDrop}" Placement="Bottom" VerticalOffset="5" HorizontalOffset="-50"
+                               StaysOpen="False" AllowsTransparency="True" IsOpen="{Binding IsChecked, ElementName=VersionDrop, Mode=TwoWay}" Opened="Menu_Opened" Closed="Menu_Closed">
+                            <Border Style="{StaticResource MenuBox}" Width="240">
+                                <ItemsControl x:Name="VersionItems">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource MenuButton}" Click="VersionPick_Click"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Border>
+                        </Popup>
+                        <Popup x:Name="ProfileMenu" PlacementTarget="{Binding ElementName=ProfileDrop}" Placement="Bottom" VerticalOffset="5" HorizontalOffset="-70"
+                               StaysOpen="False" AllowsTransparency="True" IsOpen="{Binding IsChecked, ElementName=ProfileDrop, Mode=TwoWay}" Opened="Menu_Opened" Closed="Menu_Closed">
+                            <Border Style="{StaticResource MenuBox}" Width="340" MaxHeight="460">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel>
+                                        <TextBlock x:Name="NoProfilesText" Text="No saved profiles" Style="{StaticResource DimText}" Margin="17,8"/>
+                                        <ItemsControl x:Name="ProfileItems">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel>
+                                                        <local:Tracked x:Name="Heading" Text="{Binding Heading}" Gap="1.4" Style="{StaticResource Caps}" TextElement.FontSize="10" Margin="17,8,0,5"/>
+                                                        <Button Style="{StaticResource MenuButton}" Click="ProfilePick_Click"/>
+                                                    </StackPanel>
+                                                    <DataTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding Heading}" Value="">
+                                                            <Setter TargetName="Heading" Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </DataTemplate.Triggers>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </StackPanel>
+                    <local:Tracked Text="SILHOUETTE" Gap="2.4" TextElement.FontSize="16" TextElement.FontWeight="Bold" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                </DockPanel>
+            </Border>
 
-            <TextBlock Grid.Row="1" Text="Profiles folder" VerticalAlignment="Center" Margin="0,0,10,0"/>
-            <TextBox x:Name="ProfilesRootBox" Grid.Row="1" Grid.Column="1" Margin="0,0,6,0" VerticalContentAlignment="Center" LostFocus="ProfilesRootBox_LostFocus"/>
-            <Button Grid.Row="1" Grid.Column="2" Content="Browse..." Margin="0,0,18,0" Click="BrowseProfiles_Click"/>
-            <TextBlock x:Name="RunningText" Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="2" VerticalAlignment="Center"
-                       FontWeight="SemiBold" Foreground="{StaticResource Orange}" TextWrapping="Wrap"/>
-        </Grid>
+            <!-- footer: status, then whatever the page can do -->
+            <Border DockPanel.Dock="Bottom" Height="52" Padding="26,0,30,0" Background="{StaticResource Rail}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+                <DockPanel>
+                    <StackPanel x:Name="CurrentActions" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Profile name" Style="{StaticResource DimText}" Margin="0,0,8,0"/>
+                        <TextBox x:Name="NameBox" Width="260"/>
+                        <Button Content="Save as" Margin="8,0,0,0" Click="SaveAs_Click" IsDefault="True" Style="{StaticResource AccentButton}"/>
+                    </StackPanel>
+                    <StackPanel x:Name="ProfileActions" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                        <Button x:Name="DeleteButton" Content="Delete" Click="Delete_Click"/>
+                        <Button x:Name="OpenButton" Content="Open folder" Margin="8,0,0,0" Click="OpenFolder_Click"/>
+                        <Button x:Name="SwapButton" Content="Swap to selected" Margin="8,0,0,0" Click="Swap_Click" Style="{StaticResource AccentButton}"/>
+                    </StackPanel>
+                    <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="{StaticResource Good}" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="StatusText" Text="Ready" Foreground="{StaticResource Good}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    <TextBlock x:Name="RunningText" Style="{StaticResource DimText}" Margin="20,0,12,0" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+            </Border>
 
-        <!-- log -->
-        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
-                <TextBlock Text="LOG" Style="{StaticResource Caption}" Margin="0,0,10,0"/>
-                <TextBlock x:Name="StatusText" Style="{StaticResource Hint}"/>
-            </DockPanel>
-            <TextBox x:Name="LogBox" Style="{StaticResource LogBox}" Height="130" IsReadOnly="True"
-                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap"/>
+            <Border DockPanel.Dock="Left" Width="96" Padding="0,8" Background="{StaticResource Rail}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+                <StackPanel>
+                    <RadioButton x:Name="CurrentTab" Content="CURRENT" GroupName="Rail" Style="{StaticResource RailButton}" IsChecked="True" Checked="Tab_Checked"
+                                 Tag="M3,5 H19 V15 H3 Z M8,19 H14 M11,15 V19"/>
+                    <RadioButton x:Name="ProfilesTab" Content="PROFILES" GroupName="Rail" Style="{StaticResource RailButton}" Checked="Tab_Checked"
+                                 Tag="M11,3 L19,7 L11,11 L3,7 Z M3,11 L11,15 L19,11 M3,15 L11,19 L19,15"/>
+                    <RadioButton x:Name="SettingsTab" Content="SETTINGS" GroupName="Rail" Style="{StaticResource RailButton}" Checked="Tab_Checked"
+                                 Tag="M3,6 H12 M16,6 H19 M14,4 V8 M3,11 H6 M10,11 H19 M8,9 V13 M3,16 H13 M17,16 H19 M15,14 V18"/>
+                </StackPanel>
+            </Border>
+
+            <Grid Background="{StaticResource Glow}">
+
+                <!-- current -->
+                <DockPanel x:Name="CurrentPage" Margin="30,24">
+                    <DockPanel DockPanel.Dock="Top" Height="34" Margin="0,0,0,16">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="Refresh" Click="Refresh_Click"/>
+                            <Button x:Name="CreateButton" Content="Create" Margin="8,0,0,0" Click="Create_Click"/>
+                            <Button Content="Export zip" Margin="8,0,0,0" Click="Export_Click"/>
+                        </StackPanel>
+                        <TextBlock Text="Current" Style="{StaticResource PageTitle}"/>
+                    </DockPanel>
+
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,20">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+
+                        <Border Style="{StaticResource Card}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="96"/>
+                                    <ColumnDefinition/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="23"/>
+                                    <RowDefinition Height="26"/>
+                                    <RowDefinition Height="26"/>
+                                    <RowDefinition Height="26"/>
+                                    <RowDefinition Height="26"/>
+                                </Grid.RowDefinitions>
+                                <local:Tracked Text="LIVE GAME FOLDER" Style="{StaticResource Caps}" Grid.ColumnSpan="2"/>
+                                <TextBlock Grid.Row="1" Text="Folder" Style="{StaticResource DimText}"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="FolderText" Style="{StaticResource Fact}"/>
+                                <TextBlock Grid.Row="2" Text="Accounts" Style="{StaticResource DimText}"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" x:Name="AccountsText" Style="{StaticResource Fact}"/>
+                                <TextBlock Grid.Row="3" Text="Characters" Style="{StaticResource DimText}"/>
+                                <TextBlock Grid.Row="3" Grid.Column="1" x:Name="CharactersText" Style="{StaticResource Fact}"/>
+                                <CheckBox Grid.Row="4" Grid.ColumnSpan="2" x:Name="SyncCheck" Content="Sync settings with Blizzard" Click="SyncCheck_Click"
+                                          ToolTip="Keybinds, macros, chat and game settings. When it's off, this PC doesn't send them to Blizzard or take Blizzard's copy at login. It stays how you set it when you swap profiles. Change it while WoW is closed."/>
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Grid.Column="2">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="80"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="23"/>
+                                    <RowDefinition Height="26"/>
+                                    <RowDefinition Height="26"/>
+                                    <RowDefinition Height="26"/>
+                                </Grid.RowDefinitions>
+                                <local:Tracked Text="USED BY SAVE AS AND EXPORT" Style="{StaticResource Caps}" Grid.ColumnSpan="3"/>
+                                <CheckBox Grid.Row="1" x:Name="AddonsCheck" Content="Addons" Click="Category_Click"/>
+                                <CheckBox Grid.Row="2" x:Name="VarsCheck" Content="Addon settings" Click="Category_Click"/>
+                                <CheckBox Grid.Row="3" x:Name="SettingsCheck" Content="Game settings" Click="Category_Click"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="AddonsFiles" Style="{StaticResource DimText}"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" x:Name="VarsFiles" Style="{StaticResource DimText}" HorizontalAlignment="Right"/>
+                                <TextBlock Grid.Row="3" Grid.Column="1" x:Name="SettingsFiles" Style="{StaticResource DimText}" HorizontalAlignment="Right"/>
+                                <TextBlock Grid.Row="1" Grid.Column="2" x:Name="AddonsSize" Style="{StaticResource Fact}" TextAlignment="Right"/>
+                                <TextBlock Grid.Row="2" Grid.Column="2" x:Name="VarsSize" Style="{StaticResource Fact}" TextAlignment="Right"/>
+                                <TextBlock Grid.Row="3" Grid.Column="2" x:Name="SettingsSize" Style="{StaticResource Fact}" TextAlignment="Right"/>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                        <TextBlock DockPanel.Dock="Right" x:Name="AddonCount" FontSize="12" Style="{StaticResource DimText}"/>
+                        <local:Tracked Text="ADDONS" Style="{StaticResource Caps}" VerticalAlignment="Center"/>
+                    </DockPanel>
+
+                    <Grid>
+                        <ListView x:Name="AddonList" ItemContainerStyle="{StaticResource Row}" Focusable="False">
+                            <ListView.View>
+                                <GridView ColumnHeaderTemplate="{StaticResource CapsHeader}" AllowsColumnReorder="False">
+                                    <GridViewColumn Header="ADDON">
+                                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Title}" Style="{StaticResource CellText}" FontWeight="SemiBold" Foreground="{StaticResource Text}"/></DataTemplate></GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="VERSION">
+                                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Version}" Style="{StaticResource CellText}"/></DataTemplate></GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="FOLDER">
+                                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Folder}" Style="{StaticResource CellText}" Foreground="{StaticResource Dim}"/></DataTemplate></GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="FILES" HeaderContainerStyle="{StaticResource RightHeader}">
+                                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Files}" Style="{StaticResource CellRight}"/></DataTemplate></GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="SIZE" HeaderContainerStyle="{StaticResource RightHeader}">
+                                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Size}" Style="{StaticResource CellRight}" Foreground="{StaticResource Text}"/></DataTemplate></GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="SETTINGS" HeaderContainerStyle="{StaticResource RightHeader}">
+                                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Vars}" Style="{StaticResource CellRight}"/></DataTemplate></GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="UPDATED" HeaderContainerStyle="{StaticResource RightHeader}">
+                                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Updated}" Style="{StaticResource CellRight}" Foreground="{StaticResource Dim}"/></DataTemplate></GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+                        <TextBlock x:Name="NoAddonsText" Text="No addons installed." Style="{StaticResource DimText}" HorizontalAlignment="Center"/>
+                    </Grid>
+                </DockPanel>
+
+                <!-- profiles -->
+                <DockPanel x:Name="ProfilesPage" Margin="30,24" Visibility="Collapsed">
+                    <DockPanel DockPanel.Dock="Top" Height="34" Margin="0,0,0,16">
+                        <TextBlock DockPanel.Dock="Right" x:Name="ActiveText" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                        <TextBlock DockPanel.Dock="Right" Text="Last swapped to / saved as" Style="{StaticResource DimText}"/>
+                        <TextBlock Text="Profiles" Style="{StaticResource PageTitle}"/>
+                    </DockPanel>
+                    <Grid>
+                        <ListView x:Name="ProfileList" ItemContainerStyle="{StaticResource PickRow}" SelectionMode="Single"
+                                  SelectionChanged="ProfileList_SelectionChanged" MouseDoubleClick="ProfileList_MouseDoubleClick">
+                            <ListView.View>
+                                <GridView ColumnHeaderTemplate="{StaticResource CapsHeader}" AllowsColumnReorder="False">
+                                    <GridViewColumn Header="NAME">
+                                        <GridViewColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Margin="8,0" LastChildFill="False">
+                                                    <TextBlock x:Name="NameText" Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                    <Border x:Name="Tag" Background="{StaticResource Accent}" CornerRadius="9" Padding="8,2,8,3" Margin="10,0,0,0" VerticalAlignment="Center">
+                                                        <local:Tracked Text="CURRENT" Gap="1.4" TextElement.FontSize="9.5" TextElement.FontWeight="SemiBold" TextElement.Foreground="{StaticResource OnAccent}"/>
+                                                    </Border>
+                                                </DockPanel>
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding Active}" Value="False">
+                                                        <Setter TargetName="Tag" Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Info.IsBackup}" Value="True">
+                                                        <Setter TargetName="NameText" Property="Foreground" Value="{StaticResource Dim}"/>
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="CONTAINS">
+                                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Contains}" Style="{StaticResource CellText}" ToolTip="{Binding Contains}"/></DataTemplate></GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="SAVED">
+                                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Saved}" Style="{StaticResource CellText}" Foreground="{StaticResource Dim}"/></DataTemplate></GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="SIZE" HeaderContainerStyle="{StaticResource RightHeader}">
+                                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Size}" Style="{StaticResource CellRight}" Foreground="{StaticResource Text}"/></DataTemplate></GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+                        <TextBlock x:Name="NothingSavedText" Text="Nothing saved yet." Style="{StaticResource DimText}" HorizontalAlignment="Center"/>
+                    </Grid>
+                </DockPanel>
+
+                <!-- settings -->
+                <DockPanel x:Name="SettingsPage" Margin="30,24" Visibility="Collapsed">
+                    <TextBlock DockPanel.Dock="Top" Text="Settings" Style="{StaticResource PageTitle}" Height="34" Margin="0,0,0,16"/>
+                    <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <local:Tracked Text="FOLDERS" Style="{StaticResource Caps}" Margin="0,0,0,12"/>
+                            <DockPanel Margin="0,0,0,10">
+                                <TextBlock Text="WoW folder" Width="118" Style="{StaticResource Fact}"/>
+                                <Button DockPanel.Dock="Right" Content="Browse" Margin="8,0,0,0" Click="BrowseWow_Click"/>
+                                <TextBox x:Name="WowRootBox" LostFocus="WowRootBox_LostFocus"/>
+                            </DockPanel>
+                            <DockPanel>
+                                <TextBlock Text="Profiles folder" Width="118" Style="{StaticResource Fact}"/>
+                                <Button DockPanel.Dock="Right" Content="Browse" Margin="8,0,0,0" Click="BrowseProfiles_Click"/>
+                                <TextBox x:Name="ProfilesRootBox" LostFocus="ProfilesRootBox_LostFocus"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Padding="18,12,18,18">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                                <Button DockPanel.Dock="Right" Content="Open logs folder" Click="OpenLogs_Click"/>
+                                <local:Tracked Text="LOG" Style="{StaticResource Caps}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="LogPathText" Style="{StaticResource DimText}" FontFamily="Consolas" FontSize="12" Margin="14,0" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <TextBox x:Name="LogBox" Style="{StaticResource LogBox}" IsReadOnly="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap"/>
+                        </DockPanel>
+                    </Border>
+                </DockPanel>
+            </Grid>
         </DockPanel>
 
-        <Grid x:Name="MainArea">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="12"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-
-            <!-- what's live right now -->
-            <GroupBox Header="CURRENT  ·  LIVE GAME FOLDER">
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Top">
-                        <TextBlock x:Name="SummaryText" Margin="0,0,0,8" TextWrapping="Wrap" Foreground="{StaticResource Dim}"/>
-                        <CheckBox x:Name="AddonsCheck" Content="Addons" Checked="Category_Changed" Unchecked="Category_Changed"/>
-                        <CheckBox x:Name="VarsCheck" Content="Addon vars" Checked="Category_Changed" Unchecked="Category_Changed"/>
-                        <CheckBox x:Name="SettingsCheck" Content="Game settings" Checked="Category_Changed" Unchecked="Category_Changed"/>
-                        <TextBlock Text="Checked items are what Save as, Export and Swap use." Style="{StaticResource Hint}" Margin="0,4,0,10"/>
+        <!-- dialogs. only their own buttons and esc close them -->
+        <Grid x:Name="Overlay" Background="{StaticResource Shade}" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
+            <Border x:Name="AskPanel" Width="480" Padding="24" VerticalAlignment="Center" Background="{StaticResource Bg}" BorderBrush="{StaticResource EdgeHi}" BorderThickness="1" CornerRadius="6">
+                <StackPanel>
+                    <TextBlock x:Name="AskTitle" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <TextBlock x:Name="AskText" Foreground="{StaticResource Soft}" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,24"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button x:Name="AskNo" Click="AskNo_Click" IsCancel="True"/>
+                        <Button x:Name="AskYes" Margin="10,0,0,0" Click="AskYes_Click" Style="{StaticResource AccentButton}" IsDefault="True"/>
                     </StackPanel>
+                </StackPanel>
+            </Border>
 
-                    <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-                        <DockPanel Margin="0,0,0,8">
-                            <TextBlock Text="Profile name" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                            <Button DockPanel.Dock="Right" Content="Save as" Margin="6,0,0,0" Click="SaveAs_Click" IsDefault="True"
-                                    Style="{StaticResource AccentButton}"/>
-                            <TextBox x:Name="NameBox" VerticalContentAlignment="Center"/>
-                        </DockPanel>
-                        <StackPanel Orientation="Horizontal">
-                            <Button Content="Export zip..." Click="Export_Click"/>
-                            <Button Content="Import zip..." Click="Import_Click"/>
-                            <Button Content="Refresh" Click="Refresh_Click"/>
-                        </StackPanel>
+            <Border x:Name="CreatePanel" Width="500" Padding="24" VerticalAlignment="Center" Background="{StaticResource Bg}" BorderBrush="{StaticResource EdgeHi}" BorderThickness="1" CornerRadius="6" Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock Text="Create profile" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,14"/>
+                    <UniformGrid Columns="2" Margin="-5,0,-5,18">
+                        <RadioButton x:Name="MakeNew" Content="New" GroupName="Make" Style="{StaticResource TileButton}" Margin="5,0" Click="MakeMode_Click"/>
+                        <RadioButton x:Name="MakeImport" Content="Import zip" GroupName="Make" Style="{StaticResource TileButton}" Margin="5,0" Click="MakeMode_Click"/>
+                    </UniformGrid>
+                    <DockPanel x:Name="ZipRow" Margin="0,0,0,10">
+                        <TextBlock Text="Zip file" Width="96" Style="{StaticResource DimText}"/>
+                        <Button DockPanel.Dock="Right" Content="Browse" Margin="8,0,0,0" Click="BrowseZip_Click"/>
+                        <TextBlock x:Name="ZipText" Style="{StaticResource Fact}"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,18">
+                        <TextBlock Text="Profile name" Width="96" Style="{StaticResource DimText}"/>
+                        <TextBox x:Name="MakeName" TextChanged="MakeName_TextChanged"/>
+                    </DockPanel>
+                    <local:Tracked x:Name="MakeCaps" Style="{StaticResource Caps}" Margin="0,0,0,6"/>
+                    <CheckBox x:Name="MakeAddons" Content="Addons" Click="MakeTick_Click"/>
+                    <CheckBox x:Name="MakeVars" Content="Addon settings" Click="MakeTick_Click"/>
+                    <CheckBox x:Name="MakeSettings" Content="Game settings" Click="MakeTick_Click"/>
+                    <StackPanel x:Name="MakeSyncRow" Margin="0,12,0,0">
+                        <local:Tracked Text="BLIZZARD SYNC" Style="{StaticResource Caps}" Margin="0,0,0,6"/>
+                        <CheckBox x:Name="MakeSync" Content="Sync settings with Blizzard" Click="MakeTick_Click"/>
                     </StackPanel>
-
-                    <ListView x:Name="AddonList">
-                        <ListView.View>
-                            <GridView>
-                                <GridViewColumn Header="ADDON" Width="210" DisplayMemberBinding="{Binding Title}"/>
-                                <GridViewColumn Header="VERSION" Width="90" DisplayMemberBinding="{Binding Version}"/>
-                                <GridViewColumn Header="FOLDER" Width="170" DisplayMemberBinding="{Binding FolderLabel}"/>
-                            </GridView>
-                        </ListView.View>
-                    </ListView>
-                </DockPanel>
-            </GroupBox>
-
-            <!-- saved profiles -->
-            <GroupBox Grid.Column="2" Header="SAVED PROFILES">
-                <DockPanel>
-                    <TextBlock x:Name="ActiveText" DockPanel.Dock="Top" Margin="0,0,0,8" FontWeight="SemiBold"/>
-                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button Content="Swap to selected" Click="Swap_Click" Style="{StaticResource AccentButton}"/>
-                        <Button Content="Open folder" Click="OpenFolder_Click"/>
-                        <Button Content="Delete" Click="Delete_Click"/>
+                    <TextBlock x:Name="MakeText" Foreground="{StaticResource Soft}" TextWrapping="Wrap" LineHeight="19" MinHeight="76" Margin="0,14,0,20"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="Cancel" Click="MakeCancel_Click" IsCancel="True"/>
+                        <Button x:Name="MakeGo" Margin="10,0,0,0" Click="MakeGo_Click" Style="{StaticResource AccentButton}" IsDefault="True"/>
                     </StackPanel>
-                    <ListView x:Name="ProfileList" MouseDoubleClick="ProfileList_MouseDoubleClick">
-                        <ListView.View>
-                            <GridView>
-                                <GridViewColumn Header="NAME" Width="125" DisplayMemberBinding="{Binding Name}"/>
-                                <GridViewColumn Header="CONTAINS" Width="210" DisplayMemberBinding="{Binding Contains}"/>
-                                <GridViewColumn Header="SAVED" Width="112" DisplayMemberBinding="{Binding Saved}"/>
-                                <GridViewColumn Header="SIZE" Width="62" DisplayMemberBinding="{Binding Size}"/>
-                            </GridView>
-                        </ListView.View>
-                    </ListView>
-                </DockPanel>
-            </GroupBox>
+                </StackPanel>
+            </Border>
         </Grid>
-    </DockPanel>
+    </Grid>
 </Window>
